@@ -1493,8 +1493,68 @@ html, body {
 }
 .modal-proceso-row input:focus { border-color: var(--primary-light); }
 .modal-proceso-row .dur-input {
-  width: 70px;
+  width: 68px;
   flex: none;
+}
+.modal-proceso-row .cat-input {
+  width: 112px;
+  flex: none;
+  border: 1px solid var(--gray-300);
+  border-radius: var(--radius-sm);
+  padding: 7px 6px;
+  font-size: 12px;
+  background: var(--white);
+  color: var(--gray-800);
+  outline: none;
+}
+.modal-proceso-row .cat-input:focus { border-color: var(--primary-light); }
+@media (max-width: 480px) {
+  .modal-proceso-row {
+    flex-wrap: wrap;
+    background: var(--gray-50);
+    padding: 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--gray-200);
+  }
+  .modal-proceso-row input[type="text"] {
+    flex: 1 1 100%;
+  }
+  .modal-proceso-row .cat-input {
+    flex: 1;
+    width: auto;
+  }
+}
+
+.init-fab-resumen {
+  background: #f8fafc;
+  border: 1px solid var(--gray-200);
+  border-left: 4px solid #f59e0b;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+.init-fab-resumen-titulo {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--primary);
+}
+.init-fab-resumen-desc {
+  font-size: 13px;
+  color: var(--gray-800);
+  margin-top: 2px;
+}
+.btn-link-danger {
+  background: none;
+  border: none;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+  font-family: inherit;
+}
+.btn-link-danger:hover {
+  text-decoration: underline;
 }
 .modal-proceso-row button {
   background: none;

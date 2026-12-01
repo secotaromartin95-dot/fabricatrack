@@ -1,5 +1,5 @@
-// FabriTrack - Service Worker v10 (Tanques a Fabricar, accesorios especiales y categorías de procesos)
-const CACHE_NAME = 'fabricatrack-v10';
+// FabriTrack - Service Worker v11 (Modal Iniciar Fabricación con carga de plantillas y procesos)
+const CACHE_NAME = 'fabricatrack-v11';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

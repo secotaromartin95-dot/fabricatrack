@@ -474,6 +474,56 @@
     </div>
   </div>
 
+  <!-- Modal iniciar fabricación (desde Tanques a Fabricar) -->
+  <div class="modal-overlay" id="modal-iniciar-fabricacion">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>🚀 Iniciar Fabricación</h2>
+        <button class="modal-close" onclick="closeModal('modal-iniciar-fabricacion')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="init-fab-equipo-id">
+        <div id="init-fab-resumen" class="init-fab-resumen"></div>
+
+        <div class="form-row">
+          <div class="form-group form-col">
+            <label>Fecha de inicio *</label>
+            <input type="date" id="init-fab-fecha-inicio" class="form-input">
+          </div>
+          <div class="form-group form-col">
+            <label>Fecha estimada de entrega</label>
+            <input type="date" id="init-fab-fecha-entrega" class="form-input">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Operario / Responsable principal</label>
+          <input type="text" id="init-fab-operario" placeholder="Ej: Cubillos, Ponce, Herrera, Mini..." class="form-input">
+        </div>
+
+        <div class="form-group">
+          <label>Cargar procesos desde plantilla</label>
+          <select id="init-fab-plantilla" class="form-input" onchange="loadPlantillaInIniciarFab()">
+            <option value="">— Seleccionar plantilla —</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
+            <label style="margin-bottom:0;">Procesos para la fabricación</label>
+            <button type="button" class="btn-link-danger" onclick="clearIniciarFabProcesos()">🗑️ Vaciar lista</button>
+          </div>
+          <div id="init-fab-procesos-lista" class="modal-procesos-lista"></div>
+          <button type="button" class="btn btn-sm btn-outline" onclick="addProcesoToIniciarFab()" style="margin-top:8px">+ Agregar proceso nuevo</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('modal-iniciar-fabricacion')">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarIniciarFabricacion()">🚀 Confirmar e Iniciar Producción</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal agregar proceso -->
   <div class="modal-overlay" id="modal-add-proceso">
     <div class="modal modal-sm">

@@ -856,26 +856,83 @@ function renderPorFabricar() {
   container.innerHTML = lista.map(eq => renderEquipoCard(eq)).join('');
 }
 
-async function iniciarFabricacion(equipoId) {
+function iniciarFabricacion(equipoId) {
   const eq = state.equipos.find(e => e.id === equipoId);
   if (!eq) return;
 
-  const hoy = todayStr();
-  const conf = confirm(`¿Iniciar la fabricación de "${eq.cliente} - ${eq.descripcion}"?\n\nPasará a "En producción" (Dashboard activo) con fecha de inicio ${fmtDate(hoy)}.`);
-  if (!conf) return;
+  document.getElementById('init-fab-equipo-id').value = eq.id;
+  document.getElementById('init-fab-fecha-inicio').value = todayStr();
+  document.getElementById('init-fab-fecha-entrega').value = eq.fechaEntrega || '';
+  document.getElementById('init-fab-operario').value = eq.operario || '';
 
-  eq.estado = 'en_produccion';
-  eq.fechaInicio = hoy;
-  addHistorial(eq, `Fabricación iniciada — Pasó de "Tanques a Fabricar" a "En producción"`, 'creacion');
-
-  showToast(`🚀 ¡${eq.cliente} pasó a En producción!`);
-  await saveEquipoToCloud(eq);
-
-  if (state.currentView === 'equipo-detalle') {
-    renderEquipoDetalle();
-  } else {
-    refreshCurrentView();
+  const resumenEl = document.getElementById('init-fab-resumen');
+  if (resumenEl) {
+    resumenEl.innerHTML = `
+      <div class="init-fab-resumen-titulo">${esc(eq.cliente)}</div>
+      <div class="init-fab-resumen-desc">${esc(eq.descripcion)}</div>
+      ${buildAccesoriosHTML(eq.accesoriosEspeciales)}
+    `;
   }
+
+  populatePlantillasSelect('init-fab-plantilla');
+
+  const listaEl = document.getElementById('init-fab-procesos-lista');
+  listaEl.innerHTML = '';
+  (eq.procesos || []).forEach(p => {
+    addProcesoRowTo('init-fab-procesos-lista', p.nombre, p.duracion || '', p.categoria || 'fabricacion', p.id || '');
+  });
+
+  openModal('modal-iniciar-fabricacion');
+}
+
+function loadPlantillaInIniciarFab() {
+  const plId = document.getElementById('init-fab-plantilla')?.value;
+  if (!plId) return;
+  const pl = state.plantillas.find(p => p.id === plId);
+  if (!pl || !pl.procesos) return;
+
+  pl.procesos.forEach(proc => {
+    addProcesoRowTo('init-fab-procesos-lista', proc.nombre, proc.duracion, proc.categoria || 'fabricacion');
+  });
+  showToast(`✅ ${pl.procesos.length} procesos agregados de "${pl.nombre}"`);
+}
+
+function clearIniciarFabProcesos() {
+  const listaEl = document.getElementById('init-fab-procesos-lista');
+  if (listaEl) listaEl.innerHTML = '';
+  const sel = document.getElementById('init-fab-plantilla');
+  if (sel) sel.value = '';
+}
+
+function addProcesoToIniciarFab() {
+  addProcesoRowTo('init-fab-procesos-lista');
+}
+
+async function confirmarIniciarFabricacion() {
+  const equipoId = document.getElementById('init-fab-equipo-id').value;
+  const eq = state.equipos.find(e => e.id === equipoId);
+  if (!eq) return;
+
+  const fechaInicio = document.getElementById('init-fab-fecha-inicio').value || todayStr();
+  const fechaEntrega = document.getElementById('init-fab-fecha-entrega').value || null;
+  const operario = document.getElementById('init-fab-operario').value.trim();
+
+  eq.procesos = readProcesosFromContainer('init-fab-procesos-lista', eq.procesos || []);
+  eq.estado = 'en_produccion';
+  eq.fechaInicio = fechaInicio;
+  eq.fechaEntrega = fechaEntrega;
+  eq.operario = operario;
+
+  addHistorial(
+    eq,
+    `Fabricación iniciada — Pasó de "Tanques a Fabricar" a "En producción" (${eq.procesos.length} procesos)`,
+    'creacion'
+  );
+
+  closeModal('modal-iniciar-fabricacion');
+  showToast(`🚀 ¡${eq.cliente} pasó a En producción!`);
+  refreshCurrentView();
+  await saveEquipoToCloud(eq);
 }
 
 function renderEquipoCard(equipo) {
@@ -2080,8 +2137,8 @@ function editEquipo() {
   openModal('modal-nuevo-equipo');
 }
 
-function populatePlantillasSelect() {
-  const sel = document.getElementById('eq-plantilla');
+function populatePlantillasSelect(selectId = 'eq-plantilla') {
+  const sel = document.getElementById(selectId);
   if (!sel) return;
   sel.innerHTML = '<option value="">— Seleccionar plantilla —</option>';
   state.plantillas.forEach(pl => {
@@ -2098,19 +2155,63 @@ function loadPlantillaInModal() {
   const container = document.getElementById('modal-procesos-lista');
   container.innerHTML = '';
   if (!pl || !pl.procesos) return;
-  pl.procesos.forEach(proc => addProcesoToModal(proc.nombre, proc.duracion));
+  pl.procesos.forEach(proc => addProcesoToModal(proc.nombre, proc.duracion, proc.categoria || 'fabricacion'));
 }
 
-function addProcesoToModal(nombre = '', duracion = '') {
-  const container = document.getElementById('modal-procesos-lista');
+function addProcesoRowTo(containerId, nombre = '', duracion = '', categoria = 'fabricacion', existingId = '') {
+  const container = document.getElementById(containerId);
+  if (!container) return;
   const row = document.createElement('div');
   row.className = 'modal-proceso-row';
+  if (existingId) row.dataset.procId = existingId;
   row.innerHTML = `
     <input type="text" placeholder="Nombre del proceso" value="${esc(nombre)}">
+    <select class="cat-input" title="Categoría">
+      <option value="fabricacion" ${categoria === 'fabricacion' ? 'selected' : ''}>🛢️ Fabricación</option>
+      <option value="pintura" ${categoria === 'pintura' ? 'selected' : ''}>🎨 Pintura</option>
+      <option value="chasis" ${categoria === 'chasis' ? 'selected' : ''}>⚙️ Chasis</option>
+      <option value="especiales" ${categoria === 'especiales' ? 'selected' : ''}>⭐ Especiales</option>
+    </select>
     <input type="number" class="dur-input" placeholder="días" value="${duracion}" min="0" step="0.5">
     <button type="button" onclick="this.parentElement.remove()" title="Quitar">✕</button>
   `;
   container.appendChild(row);
+}
+
+function addProcesoToModal(nombre = '', duracion = '', categoria = 'fabricacion') {
+  addProcesoRowTo('modal-procesos-lista', nombre, duracion, categoria);
+}
+
+function readProcesosFromContainer(containerId, existingProcesos = []) {
+  const procRows = document.querySelectorAll(`#${containerId} .modal-proceso-row`);
+  const prevMap = new Map((existingProcesos || []).map(p => [p.id, p]));
+  const procesos = [];
+  procRows.forEach(row => {
+    const inputs = row.querySelectorAll('input');
+    const nombre = inputs[0]?.value.trim() || '';
+    const dur = parseFloat(inputs[1]?.value) || 0;
+    const categoria = row.querySelector('.cat-input')?.value || 'fabricacion';
+    if (!nombre) return;
+
+    const existingId = row.dataset.procId;
+    const prev = existingId ? prevMap.get(existingId) : null;
+    if (prev) {
+      procesos.push({ ...prev, nombre, categoria, duracion: dur });
+    } else {
+      procesos.push({
+        id: uid(),
+        nombre,
+        categoria,
+        duracion: dur,
+        estado: 'pendiente',
+        fechaInicio: null,
+        fechaFin: null,
+        responsable: '',
+        notas: ''
+      });
+    }
+  });
+  return procesos;
 }
 
 async function saveEquipo() {
@@ -2157,26 +2258,7 @@ async function saveEquipo() {
     showToast('Equipo actualizado en la nube ✓');
     await saveEquipoToCloud(eq);
   } else {
-    const procRows = document.querySelectorAll('#modal-procesos-lista .modal-proceso-row');
-    const procesos = [];
-    procRows.forEach(row => {
-      const inputs = row.querySelectorAll('input');
-      const nombre = inputs[0].value.trim();
-      const dur = parseFloat(inputs[1].value) || 0;
-      if (nombre) {
-        procesos.push({
-          id: uid(),
-          nombre,
-          categoria: 'fabricacion',
-          duracion: dur,
-          estado: 'pendiente',
-          fechaInicio: null,
-          fechaFin: null,
-          responsable: '',
-          notas: ''
-        });
-      }
-    });
+    const procesos = readProcesosFromContainer('modal-procesos-lista', []);
 
     const estadoInicial = document.getElementById('eq-estado')?.value || 'en_produccion';
     const fechaInicioInput = document.getElementById('eq-fecha-inicio').value;
