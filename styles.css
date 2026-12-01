@@ -769,6 +769,73 @@ html, body {
   color: var(--gray-500);
 }
 
+/* ---- SUB-PESTAÑAS DE CATEGORÍA DE PROCESOS ---- */
+.proc-cat-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  flex-wrap: nowrap;
+}
+.proc-cat-tab {
+  background: var(--gray-100);
+  border: 1.5px solid var(--gray-200);
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-600);
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.proc-cat-tab:hover {
+  border-color: var(--primary-light);
+  color: var(--primary);
+  background: #eef0fb;
+}
+.proc-cat-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--white);
+}
+.proc-cat-tab .pct-badge {
+  background: rgba(255,255,255,0.3);
+  border-radius: 10px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.proc-cat-tab:not(.active) .pct-badge {
+  background: var(--gray-300);
+  color: var(--gray-700);
+}
+/* Colores de acento por categoría cuando están activas */
+.proc-cat-tab.active[id="pct-fabricacion"] { background: #1e3a8a; border-color: #1e3a8a; }
+.proc-cat-tab.active[id="pct-pintura"] { background: #6d28d9; border-color: #6d28d9; }
+.proc-cat-tab.active[id="pct-chasis"] { background: #9a3412; border-color: #9a3412; }
+.proc-cat-tab.active[id="pct-especiales"] { background: #065f46; border-color: #065f46; }
+
+/* Borde izquierdo por categoría en las tarjetas de proceso */
+.proceso-item[data-cat="fabricacion"] { border-left-color: #3b82f6; }
+.proceso-item[data-cat="pintura"] { border-left-color: #7c3aed; }
+.proceso-item[data-cat="chasis"] { border-left-color: #c2410c; }
+.proceso-item[data-cat="especiales"] { border-left-color: #059669; }
+
+/* Encabezado vacío de categoría */
+.proc-cat-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--gray-500);
+  font-size: 14px;
+}
+.proc-cat-empty .pce-icon { font-size: 32px; display: block; margin-bottom: 8px; }
+.proc-cat-empty .pce-title { font-weight: 700; color: var(--gray-700); margin-bottom: 4px; }
+
 .procesos-list { display: flex; flex-direction: column; gap: 10px; }
 
 .proceso-item {
@@ -1529,6 +1596,163 @@ html, body {
   font-size: 13px;
   font-weight: 700;
   color: #1b5e20;
+}
+.banner-equipo-completo.por-fabricar {
+  background: #fffbeb;
+  border-color: #fde68a;
+  border-left-color: #f59e0b;
+}
+.banner-equipo-completo.por-fabricar .banner-equipo-completo-texto {
+  color: #92400e;
+}
+
+/* ---- TANQUES A FABRICAR (VENDIDOS) & ACCESORIOS ESPECIALES ---- */
+.sidebar-badge {
+  margin-left: auto;
+  background: #f59e0b;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 12px;
+  min-width: 22px;
+  text-align: center;
+}
+
+.view-subtitle {
+  font-size: 12px;
+  color: var(--gray-600);
+  margin-top: 2px;
+}
+
+.banner-por-fabricar {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #fcd34d;
+  border-left: 5px solid #f59e0b;
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  transition: var(--transition);
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.12);
+}
+.banner-por-fabricar:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2);
+}
+.banner-por-fabricar-texto {
+  font-size: 13px;
+  font-weight: 700;
+  color: #92400e;
+}
+.banner-por-fabricar-cta {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+  white-space: nowrap;
+}
+
+.badge-por-fabricar {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fcd34d;
+}
+.equipo-card.estado-por_fabricar {
+  border-left-color: #f59e0b;
+}
+
+.accesorios-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #f59e0b;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin: 8px 0;
+}
+.accesorios-box-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #b45309;
+  margin-bottom: 5px;
+}
+.accesorios-pills-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.accesorio-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.accesorios-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.acc-chip {
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: var(--transition);
+  font-family: inherit;
+}
+.acc-chip:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--white);
+}
+
+.por-fabricar-footer-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gray-200);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.btn-iniciar-fab {
+  background: #059669;
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: var(--transition);
+  font-family: inherit;
+}
+.btn-iniciar-fab:hover {
+  background: #047857;
+}
+.btn-iniciar-fab:active {
+  transform: scale(0.97);
 }
 
 /* ---- TOAST ---- */

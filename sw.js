@@ -1,5 +1,5 @@
-// FabriTrack - Service Worker v9 (Rediseño visual de KPIs: balance de barras, donut SVG y stat cards)
-const CACHE_NAME = 'fabricatrack-v9';
+// FabriTrack - Service Worker v10 (Tanques a Fabricar, accesorios especiales y categorías de procesos)
+const CACHE_NAME = 'fabricatrack-v10';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

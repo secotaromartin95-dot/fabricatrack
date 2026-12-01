@@ -43,7 +43,8 @@ let state = {
   plantillas: [],
   currentEquipoId: null,
   currentView: 'dashboard',
-  syncInitialized: false
+  syncInitialized: false,
+  currentCategoriaTab: 'fabricacion'  // Pestaña de categoría activa en Procesos
 };
 
 /* ---- INICIALIZACIÓN ---- */
@@ -295,8 +296,12 @@ function refreshCurrentView() {
     localStorage.setItem('fabricatrack_cache', JSON.stringify(state.equipos));
   } catch (e) {}
 
+  updatePorFabricarBadge();
+
   if (state.currentView === 'dashboard') {
     renderDashboard();
+  } else if (state.currentView === 'por-fabricar') {
+    renderPorFabricar();
   } else if (state.currentView === 'equipos') {
     renderEquiposList();
   } else if (state.currentView === 'equipo-detalle') {
@@ -305,6 +310,15 @@ function refreshCurrentView() {
     renderKPI();
   } else if (state.currentView === 'reporte') {
     updateReportePreview();
+  }
+}
+
+function updatePorFabricarBadge() {
+  const count = state.equipos.filter(e => e.estado === 'por_fabricar' && !e.eliminado).length;
+  const badge = document.getElementById('badge-por-fabricar');
+  if (badge) {
+    badge.textContent = count;
+    badge.style.display = count > 0 ? 'inline-block' : 'none';
   }
 }
 
@@ -649,6 +663,7 @@ function calcDetalleTiempos(equipo) {
 }
 
 function calcEstadoEquipo(equipo) {
+  if (equipo.estado === 'por_fabricar') return 'por_fabricar';
   if (equipo.estado === 'terminado') return 'terminado';
   if (equipo.estado === 'pausado') return 'pausado';
   const detalle = calcDetalleTiempos(equipo);
@@ -675,6 +690,7 @@ async function setRitmoTiempo(nuevoRitmo) {
 
 function getEstadoBadge(estado) {
   const map = {
+    por_fabricar: '<span class="estado-badge badge-por-fabricar">A fabricar</span>',
     en_produccion: '<span class="estado-badge badge-produccion">En producción</span>',
     terminado: '<span class="estado-badge badge-terminado">Terminado</span>',
     pausado: '<span class="estado-badge badge-pausado">Pausado</span>',
@@ -710,6 +726,9 @@ function navigate(view) {
   if (view === 'dashboard') {
     document.getElementById('nav-title-text').textContent = 'FabriTrack';
     renderDashboard();
+  } else if (view === 'por-fabricar') {
+    document.getElementById('nav-title-text').textContent = 'Tanques a Fabricar';
+    renderPorFabricar();
   } else if (view === 'equipos') {
     document.getElementById('nav-title-text').textContent = 'Equipos';
     renderEquiposList();
@@ -750,12 +769,26 @@ function closeModal(id) {
    ============================================================ */
 function renderDashboard() {
   const activos = state.equipos.filter(e => e.estado === 'en_produccion' && !e.eliminado);
+  const porFabricarCount = state.equipos.filter(e => e.estado === 'por_fabricar' && !e.eliminado).length;
   const estadosList = activos.map(e => calcEstadoEquipo(e));
 
   document.getElementById('stat-total').textContent = activos.length;
   document.getElementById('stat-ok').textContent = estadosList.filter(s => s === 'ok').length;
   document.getElementById('stat-riesgo').textContent = estadosList.filter(s => s === 'riesgo').length;
   document.getElementById('stat-atrasado').textContent = estadosList.filter(s => s === 'atrasado').length;
+
+  const bannerPF = document.getElementById('dashboard-por-fabricar-banner');
+  if (bannerPF) {
+    if (porFabricarCount > 0) {
+      bannerPF.style.display = 'flex';
+      bannerPF.innerHTML = `
+        <span class="banner-por-fabricar-texto">📋 Tenés <b>${porFabricarCount}</b> ${porFabricarCount === 1 ? 'tanque vendido esperando' : 'tanques vendidos esperando'} inicio de fabricación</span>
+        <span class="banner-por-fabricar-cta">Ver cola →</span>
+      `;
+    } else {
+      bannerPF.style.display = 'none';
+    }
+  }
 
   const grid = document.getElementById('dashboard-equipos-grid');
   if (activos.length === 0) {
@@ -770,27 +803,105 @@ function renderDashboard() {
   grid.innerHTML = activos.map(e => renderEquipoCard(e)).join('');
 }
 
+/* ============================================================
+   TANQUES A FABRICAR (VENDIDOS EN ESPERA)
+   ============================================================ */
+function buildAccesoriosHTML(accesoriosStr) {
+  if (!accesoriosStr || !String(accesoriosStr).trim()) return '';
+  const items = String(accesoriosStr)
+    .split(/\n|,/)
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (items.length === 0) return '';
+
+  return `
+    <div class="accesorios-box">
+      <div class="accesorios-box-title">🔧 Accesorios especiales</div>
+      <div class="accesorios-pills-wrap">
+        ${items.map(item => `<span class="accesorio-pill">• ${esc(item)}</span>`).join('')}
+      </div>
+    </div>`;
+}
+
+function renderPorFabricar() {
+  const q = (document.getElementById('por-fabricar-search')?.value || '').toLowerCase();
+  const lista = state.equipos
+    .filter(e => {
+      if (e.eliminado || e.estado !== 'por_fabricar') return false;
+      if (!q) return true;
+      return (e.cliente || '').toLowerCase().includes(q)
+        || (e.descripcion || '').toLowerCase().includes(q)
+        || (e.accesoriosEspeciales || '').toLowerCase().includes(q)
+        || (e.notas || '').toLowerCase().includes(q);
+    })
+    .sort((a, b) => {
+      const fa = a.fechaEntrega || a.fechaVenta || '9999-99-99';
+      const fb = b.fechaEntrega || b.fechaVenta || '9999-99-99';
+      return fa.localeCompare(fb);
+    });
+
+  const container = document.getElementById('por-fabricar-list');
+  if (!container) return;
+
+  if (lista.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state" style="grid-column:1/-1">
+        <div class="empty-icon">📋</div>
+        <p>${q ? 'No hay tanques vendidos que coincidan con esa búsqueda.' : 'No tenés tanques vendidos pendientes de fabricación.'}</p>
+        <button class="btn btn-primary" onclick="showNewEquipoModal('por_fabricar')">+ Cargar primer tanque vendido</button>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = lista.map(eq => renderEquipoCard(eq)).join('');
+}
+
+async function iniciarFabricacion(equipoId) {
+  const eq = state.equipos.find(e => e.id === equipoId);
+  if (!eq) return;
+
+  const hoy = todayStr();
+  const conf = confirm(`¿Iniciar la fabricación de "${eq.cliente} - ${eq.descripcion}"?\n\nPasará a "En producción" (Dashboard activo) con fecha de inicio ${fmtDate(hoy)}.`);
+  if (!conf) return;
+
+  eq.estado = 'en_produccion';
+  eq.fechaInicio = hoy;
+  addHistorial(eq, `Fabricación iniciada — Pasó de "Tanques a Fabricar" a "En producción"`, 'creacion');
+
+  showToast(`🚀 ¡${eq.cliente} pasó a En producción!`);
+  await saveEquipoToCloud(eq);
+
+  if (state.currentView === 'equipo-detalle') {
+    renderEquipoDetalle();
+  } else {
+    refreshCurrentView();
+  }
+}
+
 function renderEquipoCard(equipo) {
   const prog = calcProgreso(equipo);
   const estClass = calcEstadoEquipo(equipo);
   const procesos = equipo.procesos || [];
   const enProceso = procesos.filter(p => p.estado === 'en_proceso').map(p => p.nombre);
   const atrasados = procesos.filter(p => p.estado === 'con_atraso').map(p => p.nombre);
+  const esPorFabricar = equipo.estado === 'por_fabricar';
 
   const detalleTiempos = calcDetalleTiempos(equipo);
   let diasStr = '';
-  if (detalleTiempos.diasRestantesLaborables !== null) {
+  if (!esPorFabricar && detalleTiempos.diasRestantesLaborables !== null) {
     if (detalleTiempos.diasRestantesLaborables < 0) diasStr = `⚠️ ${Math.abs(detalleTiempos.diasRestantesLaborables)}d laborables de atraso`;
     else if (detalleTiempos.diasRestantesLaborables === 0) diasStr = '⚠️ Entrega hoy';
     else diasStr = `📅 ${detalleTiempos.diasRestantesLaborables}d laborables (${detalleTiempos.diasRestantesCalendario}d corridos)`;
   }
 
   let ritmoBadge = '';
-  if (equipo.estado !== 'terminado' && equipo.estado !== 'pausado' && !equipo.eliminado) {
+  if (!esPorFabricar && equipo.estado !== 'terminado' && equipo.estado !== 'pausado' && !equipo.eliminado) {
     const ritmoIcon = { ok: '🟢 A tiempo', riesgo: '🟡 En riesgo', atrasado: '🔴 Atrasado' }[detalleTiempos.estadoFinal] || '🟢 A tiempo';
     const tagModo = detalleTiempos.esManual ? ' · Manual' : '';
     ritmoBadge = `<span class="ritmo-status-indicator ${detalleTiempos.estadoFinal}" style="font-size:11px;padding:2px 6px;">${ritmoIcon}${tagModo}</span>`;
   }
+
+  const accesoriosHTML = buildAccesoriosHTML(equipo.accesoriosEspeciales);
 
   return `
   <div class="equipo-card estado-${estClass}" onclick="openEquipoDetalle('${equipo.id}')">
@@ -813,23 +924,39 @@ function renderEquipoCard(equipo) {
         `}
       </div>
     </div>
-    <div class="equipo-card-progress">
-      <div class="progress-header">
-        <span>${procesos.filter(p => p.estado === 'terminado').length}/${procesos.length} procesos</span>
-        <span>${prog}%</span>
+    ${accesoriosHTML}
+    ${esPorFabricar ? `
+      ${equipo.notas ? `<div class="meta-item" style="margin-top:6px;">📝 ${esc(equipo.notas)}</div>` : ''}
+      <div class="equipo-card-meta">
+        ${equipo.fechaVenta ? `<div class="meta-item">🤝 Venta: ${fmtDate(equipo.fechaVenta)}</div>` : ''}
+        ${equipo.fechaEntrega ? `<div class="meta-item">🎯 Entrega prom.: ${fmtDate(equipo.fechaEntrega)}</div>` : ''}
+        ${procesos.length > 0 ? `<div class="meta-item">⚙️ ${procesos.length} procesos precargados</div>` : ''}
+        ${(equipo.fotos && equipo.fotos.length > 0) ? `<div class="meta-item">📷 ${equipo.fotos.length} fotos</div>` : ''}
       </div>
-      <div class="progress-bar-wrap">
-        <div class="progress-bar-fill" style="width:${prog}%"></div>
+      ${!equipo.eliminado ? `
+        <div class="por-fabricar-footer-actions">
+          <button class="btn btn-sm btn-outline" onclick="event.stopPropagation(); editEquipoById('${equipo.id}')">✏️ Editar</button>
+          <button class="btn-iniciar-fab" onclick="event.stopPropagation(); iniciarFabricacion('${equipo.id}')">🚀 Iniciar Fabricación</button>
+        </div>` : ''}
+    ` : `
+      <div class="equipo-card-progress">
+        <div class="progress-header">
+          <span>${procesos.filter(p => p.estado === 'terminado').length}/${procesos.length} procesos</span>
+          <span>${prog}%</span>
+        </div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${prog}%"></div>
+        </div>
       </div>
-    </div>
-    ${atrasados.length > 0 ? `<div class="meta-item" style="color:var(--danger);font-weight:600">⚠️ Atraso: ${esc(atrasados.slice(0, 2).join(', '))}</div>` : ''}
-    ${enProceso.length > 0 ? `<div class="meta-item" style="color:#e65100">🔄 ${esc(enProceso.slice(0, 2).join(', '))}${enProceso.length > 2 ? '...' : ''}</div>` : ''}
-    ${detalleTiempos.motivo && equipo.estado !== 'terminado' && !equipo.eliminado ? `<div class="meta-item" style="font-size:11px;color:var(--gray-600)">⏱️ ${esc(detalleTiempos.motivo)}</div>` : ''}
-    <div class="equipo-card-meta">
-      ${diasStr ? `<div class="meta-item">${diasStr}</div>` : ''}
-      ${equipo.fechaInicio ? `<div class="meta-item">🗓️ Inicio: ${fmtDate(equipo.fechaInicio)}</div>` : ''}
-      ${(equipo.fotos && equipo.fotos.length > 0) ? `<div class="meta-item">📷 ${equipo.fotos.length} fotos</div>` : ''}
-    </div>
+      ${atrasados.length > 0 ? `<div class="meta-item" style="color:var(--danger);font-weight:600">⚠️ Atraso: ${esc(atrasados.slice(0, 2).join(', '))}</div>` : ''}
+      ${enProceso.length > 0 ? `<div class="meta-item" style="color:#e65100">🔄 ${esc(enProceso.slice(0, 2).join(', '))}${enProceso.length > 2 ? '...' : ''}</div>` : ''}
+      ${detalleTiempos.motivo && equipo.estado !== 'terminado' && !equipo.eliminado ? `<div class="meta-item" style="font-size:11px;color:var(--gray-600)">⏱️ ${esc(detalleTiempos.motivo)}</div>` : ''}
+      <div class="equipo-card-meta">
+        ${diasStr ? `<div class="meta-item">${diasStr}</div>` : ''}
+        ${equipo.fechaInicio ? `<div class="meta-item">🗓️ Inicio: ${fmtDate(equipo.fechaInicio)}</div>` : ''}
+        ${(equipo.fotos && equipo.fotos.length > 0) ? `<div class="meta-item">📷 ${equipo.fotos.length} fotos</div>` : ''}
+      </div>
+    `}
   </div>`;
 }
 
@@ -850,7 +977,10 @@ function filterEquipos() {
     }
     if (e.eliminado) return false;
 
-    const matchQ = !q || e.cliente.toLowerCase().includes(q) || e.descripcion.toLowerCase().includes(q) || (e.operario || '').toLowerCase().includes(q);
+    const matchQ = !q || e.cliente.toLowerCase().includes(q)
+      || e.descripcion.toLowerCase().includes(q)
+      || (e.operario || '').toLowerCase().includes(q)
+      || (e.accesoriosEspeciales || '').toLowerCase().includes(q);
     const matchEst = !est || e.estado === est;
     return matchQ && matchEst;
   });
@@ -868,8 +998,21 @@ function filterEquipos() {
    DETALLE DE EQUIPO
    ============================================================ */
 function openEquipoDetalle(id) {
+  if (state.currentView && state.currentView !== 'equipo-detalle') {
+    state.prevView = state.currentView;
+  }
   state.currentEquipoId = id;
   navigate('equipo-detalle');
+}
+
+function volverDesdeDetalle() {
+  const destino = state.prevView || 'equipos';
+  navigate(destino);
+}
+
+function editEquipoById(id) {
+  state.currentEquipoId = id;
+  editEquipo();
 }
 
 function renderEquipoDetalle() {
@@ -922,16 +1065,19 @@ function renderEquipoDetalle() {
       <span class="info-label">Estado</span>
       <span class="info-value">${getEstadoBadge(eq.estado)}</span>
     </div>
+    ${eq.fechaVenta ? `<div class="info-item"><span class="info-label">Fecha de venta</span><span class="info-value">${fmtDate(eq.fechaVenta)}</span></div>` : ''}
     <div class="info-item">
       <span class="info-label">Fecha de inicio</span>
-      <span class="info-value">${fmtDate(eq.fechaInicio)}</span>
+      <span class="info-value">${eq.fechaInicio ? fmtDate(eq.fechaInicio) : (eq.estado === 'por_fabricar' ? 'Pendiente de inicio' : '-')}</span>
     </div>
     <div class="info-item">
       <span class="info-label">Entrega estimada</span>
       <span class="info-value">${fmtDate(eq.fechaEntrega)}</span>
     </div>
-    ${detalleTiempos.diasRestantesLaborables !== null ? `<div class="info-item"><span class="info-label">Plazo de entrega</span><span class="info-value ${diasClass}">${diasTexto} (${detalleTiempos.diasRestantesCalendario}d corridos, sin domingos)</span></div>` : ''}
+    ${eq.estado !== 'por_fabricar' && detalleTiempos.diasRestantesLaborables !== null ? `<div class="info-item"><span class="info-label">Plazo de entrega</span><span class="info-value ${diasClass}">${diasTexto} (${detalleTiempos.diasRestantesCalendario}d corridos, sin domingos)</span></div>` : ''}
+    ${eq.accesoriosEspeciales ? `<div class="info-item" style="flex-basis:100%">${buildAccesoriosHTML(eq.accesoriosEspeciales)}</div>` : ''}
     ${eq.notas ? `<div class="info-item" style="flex-basis:100%"><span class="info-label">Observaciones</span><span class="info-value">${esc(eq.notas)}</span></div>` : ''}
+    ${eq.estado === 'por_fabricar' ? '' : `
     <div class="info-item ritmo-box" style="flex-basis:100%;margin-top:8px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
         <span class="info-label" style="font-weight:700;color:var(--gray-700)">⏱️ CUMPLIMIENTO Y RITMO DE TIEMPOS</span>
@@ -961,29 +1107,50 @@ function renderEquipoDetalle() {
           🔴 Atrasado
         </button>
       </div>
-    </div>
+    </div>`}
   `;
 
   const prog = calcProgreso(eq);
   document.getElementById('detalle-progreso-pct').textContent = prog + '%';
   document.getElementById('detalle-progreso-bar').style.width = prog + '%';
 
-  // Botón y Banner de Finalización de Fabricación
+  // Botón y Banner de Finalización / Inicio de Fabricación
   const btnFinalizar = document.getElementById('btn-finalizar-equipo');
   const bannerCompleto = document.getElementById('banner-equipo-completo');
 
-  if (eq.estado === 'terminado') {
+  if (eq.estado === 'por_fabricar') {
+    if (btnFinalizar) {
+      btnFinalizar.textContent = '🚀 Iniciar Fabricación';
+      btnFinalizar.className = 'btn btn-sm btn-primary';
+    }
+    if (bannerCompleto) {
+      bannerCompleto.className = 'banner-equipo-completo por-fabricar';
+      bannerCompleto.style.display = 'flex';
+      bannerCompleto.innerHTML = `
+        <div class="banner-equipo-completo-texto">
+          🟡 Tanque vendido en espera — Cuando arranque en taller, pasalo a Producción
+        </div>
+        <button class="btn-iniciar-fab" onclick="iniciarFabricacion('${eq.id}')">
+          🚀 Iniciar Fabricación
+        </button>
+      `;
+    }
+  } else if (eq.estado === 'terminado') {
     if (btnFinalizar) {
       btnFinalizar.textContent = '🔄 Reabrir a Producción';
       btnFinalizar.className = 'btn btn-sm btn-outline';
     }
-    if (bannerCompleto) bannerCompleto.style.display = 'none';
+    if (bannerCompleto) {
+      bannerCompleto.className = 'banner-equipo-completo';
+      bannerCompleto.style.display = 'none';
+    }
   } else {
     if (btnFinalizar) {
       btnFinalizar.textContent = '🏁 Finalizar Equipo';
       btnFinalizar.className = 'btn btn-sm btn-success';
     }
     if (bannerCompleto) {
+      bannerCompleto.className = 'banner-equipo-completo';
       if (prog === 100) {
         bannerCompleto.style.display = 'flex';
         bannerCompleto.innerHTML = `
@@ -1009,6 +1176,11 @@ function renderEquipoDetalle() {
 async function toggleFinalizarEquipo() {
   const eq = state.equipos.find(e => e.id === state.currentEquipoId);
   if (!eq) return;
+
+  if (eq.estado === 'por_fabricar') {
+    await iniciarFabricacion(eq.id);
+    return;
+  }
 
   if (eq.estado !== 'terminado') {
     const confirmacion = confirm(`¿Finalizar la fabricación de "${eq.cliente} - ${eq.descripcion}"?\n\nEl equipo saldrá del Dashboard activo y pasará a la lista de "Terminados".`);
@@ -1115,9 +1287,35 @@ function switchTab(tabName, btn) {
    ============================================================ */
 function renderProcesos(eq) {
   const container = document.getElementById('procesos-list');
-  const procesos = eq.procesos || [];
+  const todosLosProcesos = eq.procesos || [];
+  const catActiva = state.currentCategoriaTab;
 
-  if (procesos.length === 0) {
+  // Configuración de categorías
+  const catConfig = {
+    fabricacion: { icon: '🛢️', label: 'Fabricación', emptyMsg: 'Sin procesos de fabricación todavía.' },
+    pintura:     { icon: '🎨', label: 'Pintura',      emptyMsg: 'Sin procesos de pintura todavía.' },
+    chasis:      { icon: '⚙️', label: 'Chasis',       emptyMsg: 'Sin procesos de chasis todavía.' },
+    especiales:  { icon: '⭐', label: 'Especiales',   emptyMsg: 'Sin procesos especiales todavía.' }
+  };
+
+  // Actualizar insignias (contadores) en cada pestaña
+  ['fabricacion', 'pintura', 'chasis', 'especiales'].forEach(cat => {
+    const btn = document.getElementById(`pct-${cat}`);
+    if (!btn) return;
+    const procsCat = todosLosProcesos.filter(p => (p.categoria || 'fabricacion') === cat);
+    const termCat = procsCat.filter(p => p.estado === 'terminado').length;
+    const badge = btn.querySelector('.pct-badge') || document.createElement('span');
+    badge.className = 'pct-badge';
+    badge.textContent = `${termCat}/${procsCat.length}`;
+    if (!btn.querySelector('.pct-badge')) btn.appendChild(badge);
+  });
+
+  // Filtrar solo los de la categoría activa
+  const procesos = todosLosProcesos.filter(p => (p.categoria || 'fabricacion') === catActiva);
+  // Los índices globales se necesitan para mover hacia arriba/abajo dentro de la misma categoría
+  const indicesGlobales = procesos.map(p => todosLosProcesos.indexOf(p));
+
+  if (todosLosProcesos.length === 0) {
     container.innerHTML = `
       <div class="empty-state">
         <p>Este equipo no tiene procesos asignados todavía.</p>
@@ -1126,8 +1324,25 @@ function renderProcesos(eq) {
     return;
   }
 
-  container.innerHTML = procesos.map((proc, idx) => `
-    <div class="proceso-item ${proc.estado}" id="proc-${proc.id}">
+  if (procesos.length === 0) {
+    const cfg = catConfig[catActiva] || catConfig.fabricacion;
+    container.innerHTML = `
+      <div class="proc-cat-empty">
+        <span class="pce-icon">${cfg.icon}</span>
+        <div class="pce-title">${cfg.emptyMsg}</div>
+        <div style="margin-top:10px;">
+          <button class="btn btn-sm btn-primary" onclick="showAddProcesoModal()">+ Agregar a ${cfg.label}</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = procesos.map((proc, localIdx) => {
+    const globalIdx = indicesGlobales[localIdx];
+    const prevGlobal = indicesGlobales[localIdx - 1];
+    const nextGlobal = indicesGlobales[localIdx + 1];
+    return `
+    <div class="proceso-item ${proc.estado}" id="proc-${proc.id}" data-cat="${proc.categoria || 'fabricacion'}">
       <span class="proceso-estado-icon" onclick="cycleProcesoEstado('${proc.id}')" title="Hacé clic para cambiar estado">
         ${getProcesoIcon(proc.estado)}
       </span>
@@ -1143,14 +1358,37 @@ function renderProcesos(eq) {
       </div>
       <div class="proceso-actions">
         <div class="proceso-order-btns">
-          ${idx > 0 ? `<button class="btn-icon" onclick="moveProceso('${proc.id}', -1)" title="Subir">↑</button>` : '<span style="width:28px"></span>'}
-          ${idx < procesos.length - 1 ? `<button class="btn-icon" onclick="moveProceso('${proc.id}', 1)" title="Bajar">↓</button>` : '<span style="width:28px"></span>'}
+          ${localIdx > 0 ? `<button class="btn-icon" onclick="moveProcesoGlobal('${proc.id}', ${globalIdx}, ${prevGlobal})" title="Subir">↑</button>` : '<span style="width:28px"></span>'}
+          ${localIdx < procesos.length - 1 ? `<button class="btn-icon" onclick="moveProcesoGlobal('${proc.id}', ${globalIdx}, ${nextGlobal})" title="Bajar">↓</button>` : '<span style="width:28px"></span>'}
         </div>
         <button class="btn-icon" onclick="showEditProcesoModal('${proc.id}')" title="Editar">✏️</button>
         <button class="btn-icon danger" onclick="deleteProceso('${proc.id}')" title="Eliminar">🗑</button>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
+}
+
+// Función de cambio de pestaña de categoría
+function switchCategoriaTab(cat) {
+  state.currentCategoriaTab = cat;
+  // Actualizar estilos de pestañas
+  ['fabricacion', 'pintura', 'chasis', 'especiales'].forEach(c => {
+    const btn = document.getElementById(`pct-${c}`);
+    if (btn) btn.classList.toggle('active', c === cat);
+  });
+  // Re-renderizar la lista filtrada
+  const eq = state.equipos.find(e => e.id === state.currentEquipoId);
+  if (eq) renderProcesos(eq);
+}
+
+// Mover proceso intercambiando posiciones globales dentro del array
+async function moveProcesoGlobal(procId, fromIdx, toIdx) {
+  const eq = state.equipos.find(e => e.id === state.currentEquipoId);
+  if (!eq || !eq.procesos) return;
+  if (toIdx < 0 || toIdx >= eq.procesos.length) return;
+  [eq.procesos[fromIdx], eq.procesos[toIdx]] = [eq.procesos[toIdx], eq.procesos[fromIdx]];
+  renderProcesos(eq);
+  await saveEquipoToCloud(eq);
 }
 
 async function cycleProcesoEstado(procId) {
@@ -1182,13 +1420,13 @@ async function cycleProcesoEstado(procId) {
 }
 
 async function moveProceso(procId, dir) {
+  // Alias de compatibilidad - redirige a moveProcesoGlobal por índice
   const eq = state.equipos.find(e => e.id === state.currentEquipoId);
   if (!eq || !eq.procesos) return;
   const idx = eq.procesos.findIndex(p => p.id === procId);
   if (idx < 0) return;
   const newIdx = idx + dir;
   if (newIdx < 0 || newIdx >= eq.procesos.length) return;
-
   [eq.procesos[idx], eq.procesos[newIdx]] = [eq.procesos[newIdx], eq.procesos[idx]];
   renderProcesos(eq);
   await saveEquipoToCloud(eq);
@@ -1210,6 +1448,18 @@ async function deleteProceso(procId) {
 
 /* ---- MODAL AGREGAR PROCESO ---- */
 function showAddProcesoModal() {
+  const catActiva = state.currentCategoriaTab || 'fabricacion';
+  const catLabels = {
+    fabricacion: '🛢️ Fabricación',
+    pintura:     '🎨 Pintura',
+    chasis:      '⚙️ Chasis',
+    especiales:  '⭐ Especiales'
+  };
+  // Actualizar título del modal
+  const titleEl = document.getElementById('add-proc-title');
+  if (titleEl) titleEl.textContent = `Agregar a ${catLabels[catActiva] || 'Fabricación'}`;
+  // Setear la categoría oculta
+  document.getElementById('proc-categoria').value = catActiva;
   document.getElementById('proc-nombre').value = '';
   document.getElementById('proc-duracion').value = '';
   document.getElementById('proc-responsable').value = '';
@@ -1225,9 +1475,12 @@ async function saveProceso() {
   if (!eq) return;
   if (!eq.procesos) eq.procesos = [];
 
+  const categoria = document.getElementById('proc-categoria').value || state.currentCategoriaTab || 'fabricacion';
+
   const proc = {
     id: uid(),
     nombre,
+    categoria,
     estado: 'pendiente',
     duracion: parseFloat(document.getElementById('proc-duracion').value) || 0,
     responsable: document.getElementById('proc-responsable').value.trim(),
@@ -1237,7 +1490,7 @@ async function saveProceso() {
   };
 
   eq.procesos.push(proc);
-  addHistorial(eq, `Proceso "${nombre}" agregado`, 'proceso');
+  addHistorial(eq, `Proceso "${nombre}" agregado (${categoria})`, 'proceso');
   closeModal('modal-add-proceso');
   renderEquipoDetalle();
   showToast('Proceso agregado ✓');
@@ -1252,6 +1505,8 @@ function showEditProcesoModal(procId) {
 
   document.getElementById('edit-proc-id').value = procId;
   document.getElementById('edit-proc-nombre').value = proc.nombre;
+  const catSel = document.getElementById('edit-proc-categoria');
+  if (catSel) catSel.value = proc.categoria || 'fabricacion';
   document.getElementById('edit-proc-estado').value = proc.estado;
   document.getElementById('edit-proc-duracion').value = proc.duracion || '';
   document.getElementById('edit-proc-responsable').value = proc.responsable || '';
@@ -1276,7 +1531,10 @@ async function saveEditProceso() {
   const proc = (eq?.procesos || []).find(p => p.id === procId);
   if (!proc) return;
 
+  const prevCat = proc.categoria || 'fabricacion';
   proc.nombre = document.getElementById('edit-proc-nombre').value.trim() || proc.nombre;
+  const catSel = document.getElementById('edit-proc-categoria');
+  if (catSel) proc.categoria = catSel.value || 'fabricacion';
   proc.estado = document.getElementById('edit-proc-estado').value;
   proc.duracion = parseFloat(document.getElementById('edit-proc-duracion').value) || 0;
   proc.responsable = document.getElementById('edit-proc-responsable').value.trim();
@@ -1286,6 +1544,10 @@ async function saveEditProceso() {
 
   if (proc.estado === 'terminado' && !proc.fechaFin) proc.fechaFin = todayStr();
   if (proc.estado === 'en_proceso' && !proc.fechaInicio) proc.fechaInicio = todayStr();
+
+  if (proc.categoria && proc.categoria !== prevCat) {
+    state.currentCategoriaTab = proc.categoria;
+  }
 
   addHistorial(eq, `Proceso "${proc.nombre}" editado (${proc.estado})`, 'proceso');
   closeModal('modal-edit-proceso');
@@ -1721,24 +1983,69 @@ function renderKPI() {
 /* ============================================================
    CREAR Y EDITAR EQUIPO
    ============================================================ */
-function showNewEquipoModal() {
-  document.getElementById('modal-equipo-title').textContent = 'Nuevo Equipo';
+function appendAccesorioChip(texto) {
+  const area = document.getElementById('eq-accesorios');
+  if (!area) return;
+  const actual = area.value.trim();
+  const yaExiste = actual
+    .split(/\n|,/)
+    .some(line => line.trim().toLowerCase() === texto.toLowerCase());
+  if (yaExiste) {
+    showToast(`"${texto}" ya está en la lista`);
+    return;
+  }
+  area.value = actual ? `${actual}\n${texto}` : texto;
+  area.focus();
+}
+
+function onModalEquipoEstadoChange() {
+  const estado = document.getElementById('eq-estado')?.value || 'en_produccion';
+  const lblInicio = document.getElementById('lbl-fecha-inicio');
+  const divRitmo = document.getElementById('div-equipo-ritmo');
+  const inpInicio = document.getElementById('eq-fecha-inicio');
+  const editId = document.getElementById('equipo-edit-id')?.value;
+
+  if (estado === 'por_fabricar') {
+    if (lblInicio) lblInicio.textContent = 'Inicio estimado (opcional)';
+    if (divRitmo) divRitmo.style.display = 'none';
+    if (!editId && inpInicio) inpInicio.value = '';
+  } else {
+    if (lblInicio) lblInicio.textContent = 'Fecha de inicio';
+    if (divRitmo) divRitmo.style.display = 'block';
+    if (!editId && inpInicio && !inpInicio.value) inpInicio.value = todayStr();
+  }
+}
+
+function showNewEquipoModal(estadoInicial = 'en_produccion') {
+  const esVendido = estadoInicial === 'por_fabricar';
+  document.getElementById('modal-equipo-title').textContent = esVendido
+    ? 'Nuevo Tanque a Fabricar (Vendido)'
+    : 'Nuevo Equipo';
   document.getElementById('equipo-edit-id').value = '';
   document.getElementById('eq-cliente').value = '';
   document.getElementById('eq-descripcion').value = '';
-  document.getElementById('eq-fecha-inicio').value = todayStr();
+  const inpVenta = document.getElementById('eq-fecha-venta');
+  if (inpVenta) inpVenta.value = todayStr();
+  document.getElementById('eq-fecha-inicio').value = esVendido ? '' : todayStr();
   document.getElementById('eq-fecha-entrega').value = '';
   document.getElementById('eq-operario').value = '';
+  const inpAcc = document.getElementById('eq-accesorios');
+  if (inpAcc) inpAcc.value = '';
   document.getElementById('eq-notas').value = '';
   document.getElementById('div-select-plantilla').style.display = 'block';
+  const divProcsIni = document.getElementById('div-modal-procesos-iniciales');
+  if (divProcsIni) divProcsIni.style.display = 'block';
   const divEstado = document.getElementById('div-equipo-estado');
-  if (divEstado) divEstado.style.display = 'none';
+  if (divEstado) divEstado.style.display = 'block';
+  const selEstado = document.getElementById('eq-estado');
+  if (selEstado) selEstado.value = estadoInicial;
   const btnDel = document.getElementById('btn-modal-eliminar-equipo');
   if (btnDel) btnDel.style.display = 'none';
   const selRitmo = document.getElementById('eq-ritmo');
   if (selRitmo) selRitmo.value = 'auto';
   document.getElementById('modal-procesos-lista').innerHTML = '';
   populatePlantillasSelect();
+  onModalEquipoEstadoChange();
   openModal('modal-nuevo-equipo');
 }
 
@@ -1750,11 +2057,17 @@ function editEquipo() {
   document.getElementById('equipo-edit-id').value = eq.id;
   document.getElementById('eq-cliente').value = eq.cliente;
   document.getElementById('eq-descripcion').value = eq.descripcion;
+  const inpVenta = document.getElementById('eq-fecha-venta');
+  if (inpVenta) inpVenta.value = eq.fechaVenta || '';
   document.getElementById('eq-fecha-inicio').value = eq.fechaInicio || '';
   document.getElementById('eq-fecha-entrega').value = eq.fechaEntrega || '';
   document.getElementById('eq-operario').value = eq.operario || '';
+  const inpAcc = document.getElementById('eq-accesorios');
+  if (inpAcc) inpAcc.value = eq.accesoriosEspeciales || '';
   document.getElementById('eq-notas').value = eq.notas || '';
   document.getElementById('div-select-plantilla').style.display = 'none';
+  const divProcsIni = document.getElementById('div-modal-procesos-iniciales');
+  if (divProcsIni) divProcsIni.style.display = 'none';
   const divEstado = document.getElementById('div-equipo-estado');
   if (divEstado) divEstado.style.display = 'block';
   const selEstado = document.getElementById('eq-estado');
@@ -1763,6 +2076,7 @@ function editEquipo() {
   if (selRitmo) selRitmo.value = eq.ritmoTiempo || 'auto';
   const btnDel = document.getElementById('btn-modal-eliminar-equipo');
   if (btnDel) btnDel.style.display = 'inline-flex';
+  onModalEquipoEstadoChange();
   openModal('modal-nuevo-equipo');
 }
 
@@ -1805,22 +2119,30 @@ async function saveEquipo() {
   if (!cliente || !descripcion) { showToast('Completá cliente y descripción'); return; }
 
   const editId = document.getElementById('equipo-edit-id').value;
+  const fechaVentaVal = document.getElementById('eq-fecha-venta')?.value || null;
+  const accesoriosVal = document.getElementById('eq-accesorios')?.value.trim() || '';
 
   if (editId) {
     const eq = state.equipos.find(e => e.id === editId);
     if (!eq) return;
+    const prevEstado = eq.estado;
     eq.cliente = cliente;
     eq.descripcion = descripcion;
+    eq.fechaVenta = fechaVentaVal;
     eq.fechaInicio = document.getElementById('eq-fecha-inicio').value || null;
     eq.fechaEntrega = document.getElementById('eq-fecha-entrega').value || null;
     eq.operario = document.getElementById('eq-operario').value.trim();
+    eq.accesoriosEspeciales = accesoriosVal;
     eq.notas = document.getElementById('eq-notas').value.trim();
 
     const nuevoEstado = document.getElementById('eq-estado')?.value;
-    if (nuevoEstado && nuevoEstado !== eq.estado) {
+    if (nuevoEstado && nuevoEstado !== prevEstado) {
       eq.estado = nuevoEstado;
+      if (prevEstado === 'por_fabricar' && nuevoEstado === 'en_produccion' && !eq.fechaInicio) {
+        eq.fechaInicio = todayStr();
+      }
       if (nuevoEstado === 'terminado') eq.fechaFinReal = todayStr();
-      addHistorial(eq, `Estado del equipo actualizado a ${nuevoEstado}`, 'info');
+      addHistorial(eq, `Estado del equipo actualizado de ${prevEstado} a ${nuevoEstado}`, 'info');
     } else {
       addHistorial(eq, 'Ficha del equipo editada', 'info');
     }
@@ -1831,7 +2153,7 @@ async function saveEquipo() {
     }
 
     closeModal('modal-nuevo-equipo');
-    renderEquipoDetalle();
+    refreshCurrentView();
     showToast('Equipo actualizado en la nube ✓');
     await saveEquipoToCloud(eq);
   } else {
@@ -1845,6 +2167,7 @@ async function saveEquipo() {
         procesos.push({
           id: uid(),
           nombre,
+          categoria: 'fabricacion',
           duracion: dur,
           estado: 'pendiente',
           fechaInicio: null,
@@ -1855,27 +2178,48 @@ async function saveEquipo() {
       }
     });
 
+    const estadoInicial = document.getElementById('eq-estado')?.value || 'en_produccion';
+    const fechaInicioInput = document.getElementById('eq-fecha-inicio').value;
+    const fechaInicioVal = fechaInicioInput || (estadoInicial === 'por_fabricar' ? null : todayStr());
+
     const newId = uid();
     const eq = {
       id: newId,
       cliente,
       descripcion,
       operario: document.getElementById('eq-operario').value.trim(),
-      fechaInicio: document.getElementById('eq-fecha-inicio').value || todayStr(),
+      fechaVenta: fechaVentaVal,
+      fechaInicio: fechaInicioVal,
       fechaEntrega: document.getElementById('eq-fecha-entrega').value || null,
       ritmoTiempo: document.getElementById('eq-ritmo')?.value || 'auto',
+      accesoriosEspeciales: accesoriosVal,
       notas: document.getElementById('eq-notas').value.trim(),
-      estado: 'en_produccion',
+      estado: estadoInicial,
       procesos,
       fotos: [],
-      historial: [{ fecha: todayStr(), texto: 'Equipo creado en el sistema', tipo: 'creacion' }]
+      historial: []
     };
 
+    addHistorial(
+      eq,
+      estadoInicial === 'por_fabricar'
+        ? 'Tanque vendido cargado en "Tanques a Fabricar"'
+        : 'Equipo creado en el sistema',
+      'creacion'
+    );
+
     closeModal('modal-nuevo-equipo');
-    state.currentEquipoId = newId;
     state.equipos.unshift(eq);
-    navigate('equipo-detalle');
-    showToast('Equipo guardado en Firestore ✓');
+
+    if (estadoInicial === 'por_fabricar') {
+      navigate('por-fabricar');
+      updatePorFabricarBadge();
+      showToast('Tanque cargado en "Tanques a Fabricar" ✓');
+    } else {
+      state.currentEquipoId = newId;
+      navigate('equipo-detalle');
+      showToast('Equipo guardado en Firestore ✓');
+    }
     await saveEquipoToCloud(eq);
   }
 }
@@ -2127,12 +2471,14 @@ function descargarEquiposExcel() {
     'Operario Responsable',
     'Estado',
     'Ritmo de Entrega',
+    'Fecha Venta',
     'Fecha Inicio',
     'Fecha Entrega',
     'Progreso %',
     'Procesos Terminados',
     'Total Procesos',
     'Duración Total Est. (días)',
+    'Accesorios Especiales',
     'Notas'
   ];
 
@@ -2151,12 +2497,14 @@ function descargarEquiposExcel() {
       limpiar(eq.operario),
       limpiar(eq.estado),
       limpiar(detalleTiempos.estadoFinal),
+      limpiar(eq.fechaVenta),
       limpiar(eq.fechaInicio),
       limpiar(eq.fechaEntrega),
       prog,
       term,
       proc.length,
       durTotal,
+      limpiar(eq.accesoriosEspeciales),
       limpiar(eq.notas)
     ].join(',');
   });
